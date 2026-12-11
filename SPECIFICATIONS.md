@@ -457,7 +457,7 @@ If any check fails, the online device MUST NOT broadcast. It MUST show which fie
 
 ### 10.5 Broadcast
 
-Send `rawTransaction` unchanged with `qrl_sendRawTransaction`. Show the returned hash, or the node's error message in full if it fails.
+Send `rawTransaction` unchanged with `qrl_sendRawTransaction`. Show the returned hash (the 64-byte Keccak-512 hash of `rawTransaction`), or the node's error message in full if it fails.
 
 ---
 
@@ -501,6 +501,7 @@ The approve control MUST be separate from scanning. A scan cannot trigger signin
 ### 11.5 Signing
 
 - Sign an object built only from the validated fields: `type`, `chainId`, `nonce`, `to`, `value`, `gasLimit`, `maxPriorityFeePerGas`, `maxFeePerGas`, `data`, and `accessList: []`. With `@theqrl/web3-qrl-accounts`, that is `signTransaction(TransactionFactory.fromTxData(toSign), hexSeed)`.
+- The signature is over the **Keccak-512** digest (64 bytes) of the type-2 signing preimage, as go-qrl requires. Signatures over the earlier 32-byte Keccak-256 digest do not verify. `@theqrl/web3-qrl-accounts` 1.x signs the old digest; use 6.0.0 or newer.
 - For deployment only, omit `to` from the fresh signing-library object. Show "Contract deployment" and "New contract" in review.
 - `from` and `gas` MUST NOT be passed to the signing library.
 - Clear the password field and drop the seed whether signing succeeds or fails.
