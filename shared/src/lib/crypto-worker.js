@@ -1,5 +1,5 @@
 import "./buffer-shim.js";
-import { normalizeChainId } from "./network.js";
+import { normalizeChainId, RC1_TESTNET } from "./network.js";
 import { MLDSA87, newWalletFromExtendedSeed } from "@theqrl/wallet.js";
 import { signTransaction, TransactionFactory } from "@theqrl/web3-qrl-accounts";
 import {
@@ -204,9 +204,11 @@ async function handle(action, p) {
         chainIds: [chainId],
         names: {
           [chainId]:
-            typeof p.networkName === "string"
-              ? p.networkName.trim().slice(0, 60) || "Custom network"
-              : "Custom network",
+            chainId === RC1_TESTNET.id
+              ? RC1_TESTNET.name
+              : typeof p.networkName === "string"
+                ? p.networkName.trim().slice(0, 60) || "Custom network"
+                : "Custom network",
         },
         encrypted,
       });
@@ -221,7 +223,7 @@ async function handle(action, p) {
   if (action === "setNetwork") {
     const chainId = normalizeChainId(p.chainId);
     w.chainIds = [chainId];
-    w.names = { [chainId]: "Custom network" };
+    w.names = { [chainId]: chainId === RC1_TESTNET.id ? RC1_TESTNET.name : "Custom network" };
     return save();
   }
   if (action === "export")

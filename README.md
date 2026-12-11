@@ -2,6 +2,10 @@
 
 Offline QRL v2.0 signing for a dedicated phone. The PWA, iOS and Android apps share a Vue/daisyUI interface and cryptographic worker. This is a prerelease for review; successful builds are not a security certification.
 
+## QRL v2.0 RC1 Testnet
+
+Select **QRL v2.0 RC1 Testnet** when creating or importing an offline wallet. The preset allows only chain ID `32382` (`0x7e7e`). For an existing wallet, verify the ID and use its explicit chain-ID change workflow. Configure the online companion wallet for the same chain before preparing the unsigned transaction. Latch exchanges transaction data offline and requires no RPC setting.
+
 ## What it does
 
 - Creates wallets offline and imports mnemonics, hex seeds or encrypted wallet files.

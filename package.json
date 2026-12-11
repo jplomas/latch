@@ -31,7 +31,7 @@
     "@capacitor/share": "8.0.3",
     "@noble/hashes": "2.0.1",
     "@theqrl/wallet.js": "6.3.0",
-    "@theqrl/web3-qrl-accounts": "1.0.3",
+    "@theqrl/web3-qrl-accounts": "6.0.0",
     "aes-js": "3.1.2",
     "buffer": "6.0.3",
     "events": "3.3.0",
