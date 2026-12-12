@@ -1,3 +1,5 @@
+export const RC1_TESTNET = { id: "0x7e7e", name: "QRL v2.0 RC1 Testnet" };
+
 export function normalizeChainId(input) {
   if (typeof input !== "string")
     throw Error(

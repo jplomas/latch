@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from "vue";
-import { normalizeChainId } from "../lib/network.js";
+import { normalizeChainId, RC1_TESTNET } from "../lib/network.js";
 const props = defineProps({ modelValue: { type: String, default: "" } });
 const emit = defineEmits(["update:modelValue"]);
 const validation = computed(() => {
@@ -15,17 +15,15 @@ const validation = computed(() => {
 <template>
   <fieldset class="stack">
     <legend>Network</legend>
-    <div
-      class="join"
-      aria-label="Network presets unavailable during prerelease"
+    <button
+      type="button"
+      class="btn"
+      :class="{ 'btn-active': validation.canonical === RC1_TESTNET.id }"
+      :aria-pressed="validation.canonical === RC1_TESTNET.id"
+      @click="emit('update:modelValue', RC1_TESTNET.id)"
     >
-      <button type="button" class="btn join-item" disabled>Mainnet</button>
-      <button type="button" class="btn join-item" disabled>Testnet</button>
-    </div>
-    <p class="field-help">
-      Network presets are unavailable in this prerelease. Configure your chain
-      ID below.
-    </p>
+      {{ RC1_TESTNET.name }} ({{ RC1_TESTNET.id }})
+    </button>
     <details class="collapse collapse-arrow" open>
       <summary class="collapse-title">Advanced</summary>
       <div class="collapse-content stack">
