@@ -16,6 +16,7 @@ import {
 } from "../shared/src/lib/protocol.js";
 import { MLDSA87 } from "@theqrl/wallet.js";
 import { signTransaction, TransactionFactory } from "@theqrl/web3-qrl-accounts";
+import { keccak_512 } from "@noble/hashes/sha3.js";
 const a = "Q" + "11".repeat(64),
   b = "Q" + "22".repeat(64),
   wallet = {
@@ -195,4 +196,33 @@ test("real ML-DSA signature through QR for transfer, call and deploy", async () 
     assert.equal(parsed.value, 1n);
     if (operation === "deploy") assert.equal(parsed.to, undefined);
   }
+});
+test("signing digest and transaction hash are Keccak-512, as go-qrl requires", async () => {
+  const w = MLDSA87.newWallet();
+  const address = w.getAddressStr();
+  const v = validateUnsignedTx(
+    { ...msg(), tx: { ...tx(), from: address } },
+    { ...wallet, address },
+  );
+  const signed = await signTransaction(
+    TransactionFactory.fromTxData(v.toSign),
+    w.getHexExtendedSeed(),
+  );
+  const hex = (bytes) => "0x" + Buffer.from(bytes).toString("hex");
+  const raw = Uint8Array.from(
+    Buffer.from(signed.rawTransaction.slice(2), "hex"),
+  );
+  const parsed = TransactionFactory.fromSerializedData(raw);
+  const preimage = parsed.getMessageToSign(
+    parsed.descriptor,
+    parsed.extraParams,
+    false,
+  );
+  // Hash with a library independent of the signer, so a digest change in a
+  // dependency update fails here rather than at the node.
+  assert.equal(signed.messageHash, hex(keccak_512(preimage)));
+  assert.equal(signed.transactionHash, hex(keccak_512(raw)));
+  assert.equal(parsed.getMessageToVerifySignature().length, 64);
+  assert.equal(parsed.hash().length, 64);
+  assert.equal(parsed.verifySignature(), true);
 });
