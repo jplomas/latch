@@ -4,7 +4,7 @@ android {
     namespace = "org.theqrl.latch"
     compileSdk {
         version = release(rootProject.ext.compileSdkVersion) {
-            minorApiLevel = 1
+            it.minorApiLevel = 1
         }
     }
     defaultConfig {
