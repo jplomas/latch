@@ -2,7 +2,11 @@ apply plugin: 'com.android.application'
 
 android {
     namespace = "org.theqrl.latch"
-    compileSdk = rootProject.ext.compileSdkVersion
+    compileSdk {
+        version = release(rootProject.ext.compileSdkVersion) {
+            it.minorApiLevel = 1
+        }
+    }
     defaultConfig {
         applicationId "org.theqrl.latch"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -31,7 +35,7 @@ repositories {
 }
 
 dependencies {
-    implementation "androidx.biometric:biometric:1.1.0"
+    implementation "androidx.biometric:biometric:1.4.0"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
