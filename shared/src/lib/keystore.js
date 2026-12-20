@@ -20,9 +20,7 @@ function validAddress(value) {
   return (
     typeof value === "string" &&
     /^Q[0-9a-fA-F]{128}$/.test(value) &&
-    (!/[a-f]/.test(value) ||
-      !/[A-F]/.test(value) ||
-      isValidChecksumAddress(value))
+    (!/[A-F]/.test(value) || isValidChecksumAddress(value))
   );
 }
 

@@ -615,7 +615,7 @@ ciphertext: <encrypted JSON plus GCM tag, lowercase hex>
 
 GCM additional authenticated data is UTF-8 of `JSON.stringify({format,version,purpose,cipher,kdf,iv})` in that order. Wallet plaintext contains `hexSeed`, and may include a derived `address`. Vault plaintext contains the wallet collection, with each seed still independently encrypted by its wallet passphrase. A wallet envelope MUST NOT be accepted as a vault or vice versa.
 
-Readers cap file sizes and validate KDF parameters before deriving any key. This profile accepts scrypt powers of two from 16384 through 262144, only `r=8`, `p=1`, and a 32-byte derived key. Legacy AES-128-CTR/v3 keystores are import-only, with MAC validation and bounded KDF parameters. They are re-encrypted on import. Wallet implementations must support this authenticated format to read new files; support for legacy keystores alone is insufficient.
+Readers cap file sizes and validate KDF parameters before deriving any key. The Latch envelope profile accepts scrypt powers of two from 16384 through 262144, only `r=8`, `p=1`, and a 32-byte derived key. Legacy AES-128-CTR/v3 keystores are import-only, with MAC validation and bounded KDF parameters. They are re-encrypted on import. Readers of canonical encrypted QRL v2.0 wallet files MUST support go-qrl v1. Readers of Latch compatibility files MUST support the authenticated `qrl-latch-encrypted` envelope with purpose `wallet`. Legacy v3 support alone satisfies neither requirement.
 
 ### 16.2 Individual wallets and whole vaults
 

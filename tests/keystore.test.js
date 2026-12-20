@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { toChecksumAddress } from "@theqrl/wallet.js";
 import { argon2id } from "hash-wasm";
 import {
   exportKeystore,
@@ -22,6 +23,20 @@ const fixture = (suffix = "") =>
 test("native standard and light go-qrl files recover all 51 bytes", async () => {
   for (const file of [fixture(), fixture("-light")])
     assert.equal(await importWallet(file, pass, argon2id), seed);
+});
+test("native and Latch imports require a checksum for uppercase hex", async () => {
+  const file = fixture("-light");
+  const checksum = toChecksumAddress(file.address);
+  const uppercase = file.address.toUpperCase();
+  assert.notEqual(uppercase, checksum);
+  for (const address of [checksum, uppercase]) {
+    const envelope = await seal({ hexSeed: seed, address }, pass, "wallet");
+    for (const input of [{ ...file, address }, envelope]) {
+      const result = importWallet(input, pass, argon2id);
+      if (address === checksum) assert.equal(await result, seed);
+      else await assert.rejects(result, /keystore|address/);
+    }
+  }
 });
 test("reject malformed files before allocating Argon2 memory", async () => {
   let calls = 0;
