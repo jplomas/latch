@@ -892,6 +892,22 @@ summary {
   border-color: #ffa7293d;
   color: #e8cba0;
 }
+.backup-reminder.urgent {
+  color: #ffb2a6;
+  background: #4b1d1d45;
+  border-color: #ff96864d;
+}
+.backup-reminder.last-step {
+  margin: 0 0 20px;
+}
+.verify-backup {
+  padding-top: 16px;
+  border-top: 1px solid #a8c5d32b;
+}
+.verify-backup h3 {
+  margin: 0;
+  font-size: 16px;
+}
 .backup-reminder > span {
   flex: 1 1 14ch;
 }

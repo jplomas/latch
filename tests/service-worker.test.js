@@ -49,6 +49,22 @@ test('navigation with a missing shell gets a script-free recovery page, never th
  assert.equal(response.status,503);assert.match(response.headers.get('content-type'),/^text\/html/);assert.match(response.headers.get('content-security-policy'),/default-src 'none'/);
  const body=await response.text();assert.match(body,/offline files are missing/);assert.match(body,/fixture/);assert.doesNotMatch(body,/<script|https?:|src=|href=/i);assert.equal(h.fetched.length,0);
  const asset=await h.event('fetch',{request:{url:'https://latch.example/app.js',method:'GET',mode:'cors'}});assert.equal(await asset.text(),'Resource not included in this offline build');
+ const rescue=await h.event('fetch',{request:{url:'https://latch.example/__latch-rescue__',method:'GET',mode:'navigate'}});assert.equal(rescue.status,404);
+});
+test('a stranded vault is offered as a standard encrypted backup file',async()=>{
+ const encrypted={format:'qrl-latch-encrypted',version:1,purpose:'vault',cipher:'AES-256-GCM',kdf:{},iv:'aa',ciphertext:'bb'};
+ const h=harness({state:{phase:'sealed',epoch:'1',values:{'qrl-latch-vault-v1':JSON.stringify(encrypted)}}});
+ const page=await (await h.event('fetch',{request:{url:'https://latch.example/',method:'GET',mode:'navigate'}})).text();
+ assert.match(page,/href="\/__latch-rescue__" download=/);assert.doesNotMatch(page,/<script|https?:|src=|bb/i);
+ const file=await h.event('fetch',{request:{url:'https://latch.example/__latch-rescue__',method:'GET',mode:'navigate'}});
+ assert.equal(file.status,200);assert.match(file.headers.get('content-disposition'),/^attachment/);
+ assert.deepEqual(await file.json(),{type:'qrl-latch-vault-backup',version:1,encrypted});
+ const script=await h.event('fetch',{request:{url:'https://latch.example/__latch-rescue__',method:'GET',mode:'cors',destination:''}});assert.equal(await script.text(),'Resource not included in this offline build');
+ assert.equal(h.fetched.length,0);assert.deepEqual(JSON.parse(h.state.values['qrl-latch-vault-v1']),encrypted);
+});
+test('the rescue file is not served while the app shell is installed',async()=>{
+ const h=harness();await h.event('install');const response=await h.event('fetch',{request:{url:'https://latch.example/__latch-rescue__',method:'GET',mode:'navigate'}});
+ assert.equal(await response.text(),'file bytes');
 });
 test('navigation with an installed shell still serves the cached app',async()=>{
  const h=harness();await h.event('install');const response=await h.event('fetch',{request:{url:'https://latch.example/',method:'GET',mode:'navigate'}});

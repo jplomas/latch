@@ -133,6 +133,23 @@ async function handle(action, p) {
       p.prf.fill(0);
     }
   }
+  if (action === "verifyBackup") {
+    // Prove a saved file decrypts with the passphrase given and holds every wallet.
+    const backup = validateBackup(p.backup);
+    const saved = validateVault(
+      await open(backup.encrypted, p.password, "vault"),
+    );
+    const held = new Map(saved.wallets.map((w) => [w.id, w]));
+    const missing = vault.wallets.filter((w) => {
+      const copy = held.get(w.id);
+      return (
+        !copy ||
+        copy.address.toLowerCase() !== w.address.toLowerCase() ||
+        copy.encrypted.ciphertext !== w.encrypted.ciphertext
+      );
+    }).length;
+    return { wallets: saved.wallets.length, missing };
+  }
   if (
     action === "backup" ||
     action === "changePassword" ||

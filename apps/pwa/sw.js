@@ -104,19 +104,61 @@ self.addEventListener("activate", (event) =>
 );
 // Shown when the pinned shell is gone (eviction or cleared Cache Storage) but this worker
 // is still registered. Static and script-free: it explains, it never repairs by network.
-function recoveryPage() {
+// The vault lives in IndexedDB, not Cache Storage, so it usually survives; offer it as a
+// standard whole-vault backup file. It is the stored ciphertext, never decrypted here.
+const RESCUE = "/__latch-rescue__";
+const PAGE_HEADERS = {
+  "Content-Security-Policy":
+    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+};
+async function rescueBackup() {
+  try {
+    const text = (await transactRecord())?.values?.["qrl-latch-vault-v1"];
+    if (typeof text !== "string" || text.length > 1600000) return null;
+    const encrypted = JSON.parse(text);
+    if (
+      encrypted?.format !== "qrl-latch-encrypted" ||
+      encrypted.purpose !== "vault"
+    )
+      return null;
+    return JSON.stringify({
+      type: "qrl-latch-vault-backup",
+      version: 1,
+      encrypted,
+    });
+  } catch {
+    return null;
+  }
+}
+async function rescueFile() {
+  const backup = await rescueBackup();
+  if (!backup)
+    return new Response("No stored vault was found", {
+      status: 404,
+      headers: PAGE_HEADERS,
+    });
+  return new Response(backup, {
+    headers: {
+      ...PAGE_HEADERS,
+      "Content-Type": "application/json",
+      "Content-Disposition":
+        'attachment; filename="qrl-latch-vault-rescue.json"',
+    },
+  });
+}
+async function recoveryPage() {
+  const vault = !!(await rescueBackup());
+  const keys = vault
+    ? `<h2>Your encrypted vault is still on this device</h2><p>Save a copy of it now, before changing anything else:</p><p><a class="button" href="${RESCUE}" download="qrl-latch-vault-rescue.json">Save encrypted vault file</a></p><p>The file is a normal whole-vault backup, still encrypted with your vault passphrase. Check that it saved, keep it somewhere safe, then restore it into a fresh Latch installation with <strong>Restore an existing vault</strong>. Do not clear this site's data until the restored wallets show the right addresses: clearing deletes the vault stored here.</p>`
+    : `<h2>If this installation held keys</h2><p>No stored vault could be read here. Recover your wallets from your encrypted backup on a fresh installation.</p><h2>If this installation holds no keys</h2><p>Clear this site's data in the browser's settings, or remove the Home Screen app and add it again. Then open Latch while online to install it afresh.</p>`;
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QRL Latch – offline files missing</title><style>body{margin:0;background:#0a1720;color:#e6edf1;font:16px/1.5 system-ui,sans-serif}main{max-width:36rem;margin:0 auto;padding:2rem 1.25rem}h1{font-size:1.4rem}h2{font-size:1.05rem;margin-top:1.5rem}code{font-size:.85em;opacity:.7}</style></head><body><main><h1>Latch's offline files are missing</h1><p>The app files this installation saved for offline use are no longer in browser storage, so Latch cannot open. The browser may have evicted them, or its cached data was cleared. Latch does not re-download itself: nothing was fetched from the network.</p><h2>If this installation holds keys</h2><p>Do not clear this site's data unless you have an encrypted backup: clearing also deletes the stored vault. Recover your wallets from the encrypted backup on a fresh installation.</p><h2>If this installation holds no keys</h2><p>Clear this site's data in the browser's settings, or remove the Home Screen app and add it again. Then open Latch while online to install it afresh.</p><p><code>Installed build ${__BUILD_ID__}</code></p></main></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QRL Latch – offline files missing</title><style>body{margin:0;background:#0a1720;color:#e6edf1;font:16px/1.5 system-ui,sans-serif}main{max-width:36rem;margin:0 auto;padding:2rem 1.25rem}h1{font-size:1.4rem}h2{font-size:1.05rem;margin-top:1.5rem}code{font-size:.85em;opacity:.7}.button{display:inline-block;padding:.75rem 1.1rem;border-radius:10px;background:#ffa729;color:#0a1720;font-weight:600;text-decoration:none}</style></head><body><main><h1>Latch's offline files are missing</h1><p>The app files this installation saved for offline use are no longer in browser storage, so Latch cannot open. The browser may have evicted them, or its cached data was cleared. Latch does not re-download itself: nothing was fetched from the network.</p>${keys}<p><code>Installed build ${__BUILD_ID__}</code></p></main></body></html>`,
     {
       status: 503,
-      headers: {
-        "Content-Type": "text/html; charset=utf-8",
-        "Content-Security-Policy":
-          "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
-        "Referrer-Policy": "no-referrer",
-      },
+      headers: { ...PAGE_HEADERS, "Content-Type": "text/html; charset=utf-8" },
     },
   );
 }
@@ -132,6 +174,13 @@ self.addEventListener("fetch", (event) =>
         { ignoreSearch: true, ignoreVary: true },
       );
       if (response) return response;
+      // Reachable only while the shell is missing, and only as a top-level request.
+      if (
+        url.pathname === RESCUE &&
+        (event.request.mode === "navigate" ||
+          event.request.destination === "document")
+      )
+        return rescueFile();
       if (event.request.mode === "navigate") return recoveryPage();
       return new Response("Resource not included in this offline build", {
         status: 503,
