@@ -339,3 +339,26 @@ test("generated wallets are independent, encrypted, recoverable and expose only 
     await c.stop();
   }
 });
+
+test("native Go account imports and exports in the vault worker", async () => {
+  const c = await client();
+  try {
+    const { readFile } = await import("node:fs/promises");
+    const file = JSON.parse(await readFile(new URL("./fixtures/keystore-v1.json", import.meta.url)));
+    const password = "separate wallet passphrase";
+    await c.call("create", { password: "independent vault passphrase" });
+    const saved = await c.call("add", {
+      file, importPassword: "QRL public fixture 2026", password,
+      label: "Public fixture", chainId: "0x7e7e",
+    });
+    const { id } = saved.wallets[0];
+    await assert.rejects(c.call("exportKeystore", { id, password: "incorrect" }));
+    const result = await c.call("exportKeystore", { id, password });
+    assert.equal(result.address, file.address);
+    assert.equal(result.crypto.kdfparams.m, 262144);
+    assert.equal(result.hexSeed, undefined);
+    assert.notEqual(result.id, file.id);
+  } finally {
+    await c.stop();
+  }
+});

@@ -19,6 +19,12 @@ export function serializeWalletBackup(backup) {
 export async function saveWalletFile(backup) {
   return saveEncryptedFile(serializeWalletBackup(backup), "wallet");
 }
+export async function saveKeystoreFile(file) {
+  if (file?.version !== 1 || file.crypto?.kdf !== "argon2id" ||
+      file.crypto.cipher !== "aes-256-gcm" || !file.crypto.ciphertext)
+    throw Error("Expected an encrypted QRL v2.0 wallet file");
+  return saveEncryptedFile(JSON.stringify(file), "keystore");
+}
 async function saveEncryptedFile(data, kind) {
   const name = `qrl-latch-${kind}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
   if (isNative) {

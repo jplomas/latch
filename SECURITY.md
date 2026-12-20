@@ -10,7 +10,7 @@ QR messages, imported files, transaction fields, wallet labels, network metadata
 
 ## Keys and encryption
 
-The app vault and individual wallets have separate passphrases. New envelopes use AES-256-GCM with authenticated headers and bounded scrypt derivation. ML-DSA signing and AES-256 are not evidence that the entire system is post-quantum secure: passwords, OS credentials, distribution, TLS, dependencies and implementation correctness remain separate assumptions. No short standalone app PIN is supported. Legacy AES-128-CTR wallets are import-only.
+The app vault and individual wallets have separate passphrases. Vaults, QR transfers and Latch compatibility files use AES-256-GCM with authenticated headers and bounded scrypt derivation. Portable go-qrl v1 files use Argon2id and AES-256-GCM with empty additional authenticated data. Always verify the derived address separately. The bundled Argon2id worker needs WebAssembly. The content policy continues to prohibit dynamic JavaScript evaluation. ML-DSA signing and AES-256 are not evidence that the entire system is post-quantum secure: passwords, OS credentials, distribution, TLS, dependencies and implementation correctness remain separate assumptions. No short standalone app PIN is supported. Legacy AES-128-CTR wallets are import-only.
 
 New wallets use the wallet library’s Web Crypto random generator inside the worker. The application receives encrypted wallet data and public metadata, not the generated seed. Public addresses and QR codes are visible after app-vault unlock without a wallet passphrase; they are not shown while the app vault is locked. Address QR codes contain only the address, with no chain authentication or private material.
 

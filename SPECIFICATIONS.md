@@ -597,7 +597,9 @@ Transaction signing does not require wallet import or backup support. Implementa
 
 ### 16.1 Authenticated encryption
 
-New Latch-compatible encrypted wallet files use AES-256-GCM with a 256-bit key, a fresh random 96-bit IV per encryption, and a 128-bit authentication tag. Password keys use scrypt with a fresh random 32-byte salt, `N=65536`, `r=8`, `p=1`, `dkLen=32`. New passphrases require at least 16 characters; this length rule is not an entropy guarantee. Recommend randomly chosen words. AES-256 provides a conservative symmetric-key choice for quantum resistance; password entropy and device security still limit protection.
+The canonical encrypted QRL v2.0 single-account file is go-qrl v1. Use the exact UTF-8 wallet password with Argon2id (262144 KiB, 8 passes, 1 lane, random 32-byte salt, 32-byte output). Encrypt the raw 51-byte extended seed with AES-256-GCM, a fresh 12-byte IV, empty AAD and an appended 16-byte tag. Readers also support the 4096 KiB Go light profile. Validate parameters before derivation and compare the derived address with the file address. Never lower the cost automatically.
+
+Latch compatibility files, QR transfers and vaults use AES-256-GCM with a 256-bit key, a fresh random 96-bit IV per encryption, and a 128-bit authentication tag. Password keys use scrypt with a fresh random 32-byte salt, `N=65536`, `r=8`, `p=1`, `dkLen=32`. New passphrases require at least 16 characters; this length rule is not an entropy guarantee. Recommend randomly chosen words. AES-256 provides a conservative symmetric-key choice for quantum resistance; password entropy and device security still limit protection.
 
 The JSON envelope fields, in canonical authenticated-header order, are:
 
@@ -613,7 +615,7 @@ ciphertext: <encrypted JSON plus GCM tag, lowercase hex>
 
 GCM additional authenticated data is UTF-8 of `JSON.stringify({format,version,purpose,cipher,kdf,iv})` in that order. Wallet plaintext contains `hexSeed`, and may include a derived `address`. Vault plaintext contains the wallet collection, with each seed still independently encrypted by its wallet passphrase. A wallet envelope MUST NOT be accepted as a vault or vice versa.
 
-Readers cap file sizes and validate KDF parameters before deriving any key. This profile accepts scrypt powers of two from 16384 through 262144, only `r=8`, `p=1`, and a 32-byte derived key. Legacy AES-128-CTR/v3 keystores are import-only, with MAC validation and bounded KDF parameters. They are re-encrypted on import. Wallet implementations must support this authenticated format to read new files; support for legacy keystores alone is insufficient.
+Readers cap file sizes and validate KDF parameters before deriving any key. The Latch envelope profile accepts scrypt powers of two from 16384 through 262144, only `r=8`, `p=1`, and a 32-byte derived key. Legacy AES-128-CTR/v3 keystores are import-only, with MAC validation and bounded KDF parameters. They are re-encrypted on import. Readers of canonical encrypted QRL v2.0 wallet files MUST support go-qrl v1. Readers of Latch compatibility files MUST support the authenticated `qrl-latch-encrypted` envelope with purpose `wallet`. Legacy v3 support alone satisfies neither requirement.
 
 ### 16.2 Individual wallets and whole vaults
 

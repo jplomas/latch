@@ -1,4 +1,6 @@
 import "./buffer-shim.js";
+import { importWallet, exportKeystore } from "./keystore.js";
+import { derive } from "./derive.js";
 import { normalizeChainId, RC1_TESTNET } from "./network.js";
 import { MLDSA87, newWalletFromExtendedSeed } from "@theqrl/wallet.js";
 import { signTransaction, TransactionFactory } from "@theqrl/web3-qrl-accounts";
@@ -9,7 +11,6 @@ import {
   decrypt,
   seal,
   open,
-  openLegacy,
   strongPassword,
 } from "./encryption.js";
 import { validateUnsignedTx } from "./protocol.js";
@@ -173,10 +174,7 @@ async function handle(action, p) {
     strongPassword(p.password);
     let secret = p.secret;
     if (action === "add" && p.file) {
-      secret =
-        p.file.format === "qrl-latch-encrypted"
-          ? (await open(p.file, p.importPassword, "wallet")).hexSeed
-          : await openLegacy(p.file, p.importPassword);
+      secret = await importWallet(p.file, p.importPassword, derive);
     }
     let w;
     try {
@@ -225,6 +223,17 @@ async function handle(action, p) {
     w.chainIds = [chainId];
     w.names = { [chainId]: chainId === RC1_TESTNET.id ? RC1_TESTNET.name : "Custom network" };
     return save();
+  }
+  if (action === "exportKeystore") {
+    const secret = await open(w.encrypted, p.password, "wallet");
+    try {
+      const file = await exportKeystore(secret.hexSeed, p.password, derive);
+      if (file.address.toLowerCase() !== w.address.toLowerCase())
+        throw Error("Wallet address does not match key");
+      return file;
+    } finally {
+      secret.hexSeed = "";
+    }
   }
   if (action === "export")
     return {
