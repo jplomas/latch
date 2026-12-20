@@ -362,3 +362,64 @@ test("native Go account imports and exports in the vault worker", async () => {
     await c.stop();
   }
 });
+test("a saved backup verifies only while it holds every wallet, and a stored vault restores as a rescue file", async () => {
+  const c = await client();
+  const vaultPass = "correct horse battery staple vault";
+  const walletPass = "correct horse battery staple wallet";
+  try {
+    await c.call("create", { password: vaultPass });
+    const first = await c.call("generate", {
+      label: "One",
+      chainId: "0x7e7e",
+      password: walletPass,
+    });
+    const backup = await c.call("backup", { password: vaultPass });
+    assert.deepEqual(
+      await c.call("verifyBackup", { backup, password: vaultPass }),
+      { wallets: 1, missing: 0 },
+    );
+    await assert.rejects(
+      c.call("verifyBackup", { backup, password: vaultPass + "x" }),
+      /Incorrect passphrase/,
+    );
+    await assert.rejects(
+      c.call("verifyBackup", {
+        backup: { ...backup, type: "qrl-encrypted-wallet" },
+        password: vaultPass,
+      }),
+      /whole-vault backup/,
+    );
+    const second = await c.call("generate", {
+      label: "Two",
+      chainId: "0x7e7e",
+      password: walletPass,
+    });
+    assert.deepEqual(
+      await c.call("verifyBackup", { backup, password: vaultPass }),
+      { wallets: 1, missing: 1 },
+    );
+    // The service worker's rescue file wraps the stored vault exactly like this.
+    const rescue = {
+      type: "qrl-latch-vault-backup",
+      version: 1,
+      encrypted: JSON.parse(JSON.stringify(second.encrypted)),
+    };
+    const fresh = await client();
+    try {
+      const restored = await fresh.call("restore", {
+        backup: rescue,
+        password: vaultPass,
+        newPassword: vaultPass + " new",
+      });
+      assert.deepEqual(
+        restored.wallets.map((w) => w.address),
+        second.wallets.map((w) => w.address),
+      );
+      assert.equal(first.wallets.length, 1);
+    } finally {
+      fresh.stop();
+    }
+  } finally {
+    c.stop();
+  }
+});

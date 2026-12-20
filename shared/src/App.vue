@@ -1,7 +1,7 @@
 <script setup>
 import { installedContext, canInitializeVault } from "./lib/install-context.js";
 import { reloadUpdatedShell } from "./lib/update-shell.js";
-import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, nextTick } from "vue";
 import {
   LockKeyhole,
   ArrowLeft,
@@ -18,6 +18,15 @@ import {
   KeyRound,
 } from "lucide-vue-next";
 import { validateBackup } from "./lib/vault-backup.js";
+import {
+  BACKUP_KEY,
+  backupSaved,
+  backupVerified,
+  backupReset,
+  backupState,
+  backupReminder,
+  formatBackupDate,
+} from "./lib/backup-reminder.js";
 import { saveBackupFile, saveWalletFile, saveKeystoreFile } from "./lib/backup-file.js";
 import VaultLatch from "./components/VaultLatch.vue";
 import QrReader from "./components/QrReader.vue";
@@ -193,6 +202,37 @@ const online = ref(nativeBuild ? true : navigator.onLine),
   acknowledged = ref(false),
   deleteConfirm = ref(""),
   device = ref(null);
+const backupRecord = ref(null),
+  backupSection = ref(null),
+  backupOpen = ref(false),
+  verifyInput = ref(null),
+  verifyPassword = ref(""),
+  clock = ref(Date.now());
+const backup = computed(() =>
+  backupState(backupRecord.value, new Date(clock.value)),
+);
+const storageProtected = computed(
+  () =>
+    isNative ||
+    !["not-granted", "unsupported", "unavailable"].includes(
+      installation.value.persistence,
+    ),
+);
+const reminder = computed(() =>
+  backupReminder(backup.value, storageProtected.value),
+);
+async function recordBackup(value) {
+  backupRecord.value = value;
+  await writeSetting(BACKUP_KEY, value);
+}
+// Browsers can refuse or later withdraw persistence, so look again at every unlock.
+async function refreshPersistence() {
+  clock.value = Date.now();
+  if (isNative) return;
+  const persistence = await persistenceStatus(navigator.storage);
+  if (installation.value.state === "ready")
+    installation.value = { ...installation.value, persistence };
+}
 const walletMode = ref("create");
 const customChainId = ref("");
 const form = ref({
@@ -422,6 +462,8 @@ async function changeVaultPassword() {
       if (await apply(result, e)) {
         device.value = null;
         await removeSetting("latch-device-unlock").catch(() => {});
+        // Earlier backups now need the old passphrase.
+        await recordBackup(backupReset("passphrase")).catch(() => {});
         if (isNative && oldDevice)
           await nativeBiometrics.remove(oldDevice).catch(() => {});
         if (e === epoch)
@@ -455,11 +497,53 @@ async function saveWholeBackup() {
     beginSystemPrompt();
     try {
       await saveBackupFile(backup);
+      // The file is already saved: a failed reminder write must not read as a failed save.
+      const recorded = await recordBackup(backupSaved()).then(
+        () => true,
+        () => false,
+      );
       if (e === epoch)
-        notice.value =
-          "Backup file handed to your device. Check the saved copy before relying on it.";
+        notice.value = recorded
+          ? "Backup file handed to your device. Verify the saved file before relying on it."
+          : "Backup file handed to your device, but the backup reminder could not be updated. Verify the saved file before relying on it.";
     } finally {
       endSystemPrompt();
+    }
+  });
+}
+async function pickVerifyFile(event) {
+  endSystemPrompt();
+  await run(async (e) => {
+    try {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (file.size > 1600000) throw Error("Backup file is too large.");
+      const value = validateBackup(JSON.parse(await file.text()));
+      if (e === epoch) verifyInput.value = value;
+    } finally {
+      event.target.value = "";
+    }
+  });
+}
+async function verifySavedBackup() {
+  await run(async (e) => {
+    assertOffline();
+    try {
+      const result = await vaultCall("verifyBackup", {
+        backup: verifyInput.value,
+        password: verifyPassword.value,
+      });
+      if (e !== epoch) return;
+      if (result.missing)
+        throw Error(
+          `This file decrypts, but ${result.missing} of your current wallets ${result.missing === 1 ? "is" : "are"} not in it. Prepare and save a new backup.`,
+        );
+      await recordBackup(backupVerified(backupRecord.value));
+      if (e !== epoch) return;
+      verifyInput.value = null;
+      notice.value = `Backup verified: the file decrypts with that passphrase and contains every wallet in this vault (${result.wallets}).`;
+    } finally {
+      verifyPassword.value = "";
     }
   });
 }
@@ -507,6 +591,7 @@ async function restoreWholeVault() {
       });
       if (await apply(result, e)) {
         unlocked.value = true;
+        void refreshPersistence();
         device.value = null;
         await removeSetting("latch-device-unlock").catch(() => {});
         if (e !== epoch) return;
@@ -576,6 +661,8 @@ function lock() {
   restoreNext.value = "";
   restoreRepeat.value = "";
   backupInput.value = null;
+  verifyInput.value = null;
+  verifyPassword.value = "";
   if (isNative) void nativeBiometrics.cancel().catch(() => {});
   epoch++;
   systemPromptUntil = 0;
@@ -641,6 +728,8 @@ function go(target) {
   restoreNext.value = "";
   restoreRepeat.value = "";
   if (target !== "restore") backupInput.value = null;
+  verifyInput.value = null;
+  verifyPassword.value = "";
   page.value = target;
   error.value = "";
   notice.value = "";
@@ -702,6 +791,7 @@ async function openApp() {
       });
       if (await apply(r, e)) {
         unlocked.value = true;
+        void refreshPersistence();
         activity();
       }
     } finally {
@@ -738,6 +828,7 @@ async function deviceOpen() {
       });
       if (await apply(r, e)) {
         unlocked.value = true;
+        void refreshPersistence();
         activity();
       }
     } finally {
@@ -806,6 +897,12 @@ async function disableDevice() {
     notice.value = "Device unlock removed.";
   });
 }
+async function openVaultBackup() {
+  go("settings");
+  backupOpen.value = true;
+  await nextTick();
+  backupSection.value?.scrollIntoView({ block: "start" });
+}
 function addWalletScreen(mode) {
   walletMode.value = mode;
   form.value.secret = "";
@@ -826,12 +923,23 @@ async function addWallet() {
         { ...form.value, chainId: normalizeChainId(form.value.chainId) },
       );
       if (await apply(r, e)) {
+        // The new wallet is in no earlier backup. It is already stored, so a failed
+        // reminder write must not interrupt the rest of this success path.
+        const recorded = await recordBackup(backupReset("wallet")).then(
+          () => true,
+          () => false,
+        );
+        // Locked while that write was pending: leave the locked state untouched.
+        if (e !== epoch) return;
         selected.value = r.wallets[r.wallets.length - 1];
         go("wallet");
         notice.value =
-          walletMode.value === "create"
-            ? "Wallet created and encrypted. Back up this wallet before receiving funds."
-            : "Wallet imported and encrypted. Back up this wallet before using it.";
+          (walletMode.value === "create"
+            ? "Wallet created and encrypted. Last step: back up the vault before receiving funds."
+            : "Wallet imported and encrypted. Last step: back up the vault before using it.") +
+          (recorded
+            ? ""
+            : " The backup reminder could not be updated, so it may still show an earlier backup after reopening.");
         form.value = {
           label: "",
           secret: "",
@@ -1069,6 +1177,11 @@ onMounted(async () => {
     storageBroken.value = true;
     error.value =
       "Stored vault could not be read. Do not clear app data unless you have a backup.";
+  }
+  try {
+    backupRecord.value = await readSetting(BACKUP_KEY);
+  } catch {
+    backupRecord.value = null;
   }
   try {
     device.value = JSON.parse(
@@ -1600,7 +1713,10 @@ onBeforeUnmount(() => {
             type="button"
             class="icon-button"
             aria-label="Device and security settings"
-            @click="go('settings')"
+            @click="
+              backupOpen = false;
+              go('settings');
+            "
           >
             <Settings2 :size="16" />
           </button>
@@ -1638,6 +1754,22 @@ onBeforeUnmount(() => {
               </div>
             </button>
           </div>
+          <button
+            v-if="wallets.length"
+            type="button"
+            class="backup-reminder"
+            :class="{ due: reminder.due, urgent: reminder.urgent }"
+            @click="openVaultBackup"
+          >
+            <ShieldAlert v-if="reminder.due" :size="16" /><ShieldCheck
+              v-else
+              :size="16"
+            />
+            <span>{{ reminder.text }}</span>
+            <strong
+              >{{ reminder.action }}<ChevronRight :size="16"
+            /></strong>
+          </button>
           <div class="button-row">
             <button
               type="button"
@@ -1751,7 +1883,20 @@ onBeforeUnmount(() => {
           </button>
         </form>
         <template v-if="page === 'wallet' && selected"
-          ><section class="wallet-detail stack">
+          ><button
+            v-if="backup.status === 'wallet'"
+            type="button"
+            class="backup-reminder due last-step"
+            @click="openVaultBackup"
+          >
+            <ShieldAlert :size="16" />
+            <span
+              >Last step: this wallet is not in any vault backup yet. If this
+              device or its browser storage is lost, so is the wallet.</span
+            >
+            <strong>Back up all wallets<ChevronRight :size="16" /></strong>
+          </button>
+          <section class="wallet-detail stack">
             <p class="eyebrow">{{ selected.names[selected.chainIds[0]] }}</p>
             <h2>{{ selected.label }}</h2>
             <AddressDisplay :address="selected.address" />
@@ -2221,19 +2366,22 @@ onBeforeUnmount(() => {
               </button>
             </form>
           </details>
-          <details class="collapse collapse-arrow setting-section">
+          <details
+            ref="backupSection"
+            class="collapse collapse-arrow setting-section"
+            :open="backupOpen"
+          >
             <summary class="collapse-title">
               Back up all wallets
               <span class="badge badge-neutral">{{ wallets.length }}</span>
             </summary>
-            <form
-              class="collapse-content stack"
-              @submit.prevent="prepareBackup"
-            >
+            <div class="collapse-content stack">
+            <form class="stack" @submit.prevent="prepareBackup">
               <p>
                 One encrypted backup includes every wallet and its network
                 labels. Restore it into a fresh Latch installation.
               </p>
+              <p class="field-help">{{ reminder.text }}.</p>
               <label class="field"
                 >Vault passphrase<input
                   name="backup-passphrase"
@@ -2248,6 +2396,42 @@ onBeforeUnmount(() => {
                 Prepare encrypted backup
               </button>
             </form>
+            <form class="stack verify-backup" @submit.prevent="verifySavedBackup">
+              <h3>Verify a saved backup file</h3>
+              <p class="field-help">
+                Open the file you saved. Latch checks that it decrypts with the
+                passphrase you enter and contains every wallet now in this
+                vault. Nothing is changed.
+              </p>
+              <label v-if="!verifyInput" class="field"
+                >Saved backup file<input
+                  name="verify-backup-file"
+                  type="file"
+                  accept=".json,application/json"
+                  class="file-input"
+                  @click="beginSystemPrompt"
+                  @cancel="endSystemPrompt"
+                  @change="pickVerifyFile"
+                  :disabled="busy"
+              /></label>
+              <template v-else>
+                <p class="notice success">Backup file loaded.</p>
+                <label class="field"
+                  >That backup's vault passphrase<input
+                    name="verify-backup-passphrase"
+                    type="password"
+                    class="input"
+                    autocomplete="current-password"
+                    v-model="verifyPassword"
+                    maxlength="1024"
+                    required
+                /></label>
+                <button type="submit" class="btn btn-outline" :disabled="busy">
+                  {{ busy ? "Verifying backup…" : "Verify backup" }}
+                </button>
+              </template>
+            </form>
+            </div>
           </details>
           <section class="setting-section stack">
             <label class="field"
@@ -2368,6 +2552,14 @@ onBeforeUnmount(() => {
             @prompt-start="beginSystemPrompt"
             @prompt-end="endSystemPrompt"
           />
+          <button
+            type="button"
+            class="btn btn-outline"
+            :disabled="busy"
+            @click="openVaultBackup"
+          >
+            Verify the saved file
+          </button>
           <p class="field-help">
             On a fresh device, choose Restore vault. Verify all wallet addresses
             before retiring this device.
