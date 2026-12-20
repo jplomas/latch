@@ -18,7 +18,7 @@ import {
   KeyRound,
 } from "lucide-vue-next";
 import { validateBackup } from "./lib/vault-backup.js";
-import { saveBackupFile, saveWalletFile } from "./lib/backup-file.js";
+import { saveBackupFile, saveWalletFile, saveKeystoreFile } from "./lib/backup-file.js";
 import VaultLatch from "./components/VaultLatch.vue";
 import QrReader from "./components/QrReader.vue";
 import QrTransferDetails from "./components/QrTransferDetails.vue";
@@ -863,8 +863,7 @@ async function pickFile(event) {
     const parsed = JSON.parse(await f.text());
     if (e !== epoch) return;
     assertOffline();
-    form.value.file =
-      parsed.type === "qrl-encrypted-wallet" ? parsed.wallet : parsed;
+    form.value.file = parsed;
     notice.value = "Encrypted wallet loaded. Enter its password below.";
     event.target.value = "";
   });
@@ -949,12 +948,26 @@ async function exportWallet() {
     go("export");
   });
 }
-async function saveIndividualBackup() {
+async function saveIndividualBackup(nativeKeystore = false) {
   await run(async (e) => {
     assertOffline();
+    let file;
+    if (nativeKeystore) {
+      try {
+        file = await vaultCall("exportKeystore", {
+          id: selected.value.id,
+          password: pass.value,
+        });
+      } finally {
+        pass.value = "";
+      }
+      if (e !== epoch) return;
+      assertOffline();
+    }
     beginSystemPrompt();
     try {
-      await saveWalletFile(outgoing.value);
+      if (nativeKeystore) await saveKeystoreFile(file);
+      else await saveWalletFile(outgoing.value);
       if (e === epoch)
         notice.value =
           "Wallet backup handed to your device. Check the saved copy before relying on it.";
@@ -1656,7 +1669,6 @@ onBeforeUnmount(() => {
               >Open encrypted file<input
                 name="wallet-file"
                 type="file"
-                accept=".json,application/json"
                 @click="beginSystemPrompt"
                 @cancel="endSystemPrompt"
                 @change="pickFile" /></label
@@ -2031,13 +2043,20 @@ onBeforeUnmount(() => {
             This backup contains only this wallet. Restore it with its wallet
             passphrase; the vault passphrase is not needed.
           </p>
-          <button
-            type="button"
-            class="btn btn-primary"
-            :disabled="busy"
-            @click="saveIndividualBackup"
-          >
-            Save encrypted wallet file
+          <label class="field">Wallet passphrase
+            <input class="input" type="password" v-model="pass" autocomplete="off" />
+          </label>
+          <button type="button" class="btn btn-primary"
+            :disabled="busy || !pass" @click="saveIndividualBackup(true)">
+            Save encrypted QRL v2.0 wallet file
+          </button>
+          <p class="field-help">
+            The go-qrl v1 file uses 256 MiB plus overhead. On devices with less
+            memory, use a Latch file or QR. Both keep the wallet encrypted.
+          </p>
+          <button type="button" class="btn btn-outline"
+            :disabled="busy" @click="saveIndividualBackup(false)">
+            Save Latch compatibility file
           </button>
           <QrTransferDetails
             label="Back up this wallet by QR"

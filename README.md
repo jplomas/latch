@@ -47,7 +47,7 @@ On iOS an active VPN has been observed to leave the platform reporting “Online
 
 The vault passphrase unlocks the collection. Each wallet retains its separate password. Back up and test recovery before receiving funds. Keep the device offline while it holds keys. Browser storage can be evicted; neither cache verification nor a persistence grant guarantees years of retention.
 
-New encrypted backups use AES-256-GCM and bounded scrypt. Legacy AES-128-CTR files are import-only. Contract review shows raw data; Latch cannot verify arbitrary contract semantics, balances or current chain state offline. Read [SECURITY.md](SECURITY.md) before using it.
+Individual encrypted QRL v2.0 wallet files use go-qrl v1 (Argon2id and AES-256-GCM). Latch compatibility files, QR transfers and vaults retain bounded scrypt and AES-256-GCM. Legacy AES-128-CTR files are import-only. Contract review shows raw data; Latch cannot verify arbitrary contract semantics, balances or current chain state offline. Read [SECURITY.md](SECURITY.md) before using it.
 
 A fresh device with offline migration is the stronger update model. Same-device maintenance requires a tested backup, confirmed logical wipe, explicit update, offline verification and restore. Logical wipe is not forensic erasure.
 

@@ -596,7 +596,9 @@ Transaction signing does not require wallet import or backup support. Implementa
 
 ### 16.1 Authenticated encryption
 
-New Latch-compatible encrypted wallet files use AES-256-GCM with a 256-bit key, a fresh random 96-bit IV per encryption, and a 128-bit authentication tag. Password keys use scrypt with a fresh random 32-byte salt, `N=65536`, `r=8`, `p=1`, `dkLen=32`. New passphrases require at least 16 characters; this length rule is not an entropy guarantee. Recommend randomly chosen words. AES-256 provides a conservative symmetric-key choice for quantum resistance; password entropy and device security still limit protection.
+The canonical encrypted QRL v2.0 single-account file is go-qrl v1. Use the exact UTF-8 wallet password with Argon2id (262144 KiB, 8 passes, 1 lane, random 32-byte salt, 32-byte output). Encrypt the raw 51-byte extended seed with AES-256-GCM, a fresh 12-byte IV, empty AAD and an appended 16-byte tag. Readers also support the 4096 KiB Go light profile. Validate parameters before derivation and compare the derived address with the file address. Never lower the cost automatically.
+
+Latch compatibility files, QR transfers and vaults use AES-256-GCM with a 256-bit key, a fresh random 96-bit IV per encryption, and a 128-bit authentication tag. Password keys use scrypt with a fresh random 32-byte salt, `N=65536`, `r=8`, `p=1`, `dkLen=32`. New passphrases require at least 16 characters; this length rule is not an entropy guarantee. Recommend randomly chosen words. AES-256 provides a conservative symmetric-key choice for quantum resistance; password entropy and device security still limit protection.
 
 The JSON envelope fields, in canonical authenticated-header order, are:
 
