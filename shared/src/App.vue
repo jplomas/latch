@@ -535,7 +535,7 @@ async function verifySavedBackup() {
         );
       await recordBackup(backupVerified(backupRecord.value));
       verifyInput.value = null;
-      notice.value = `Backup verified: the file decrypts with that passphrase and contains all ${result.wallets} wallets.`;
+      notice.value = `Backup verified: the file decrypts with that passphrase and contains every wallet in this vault (${result.wallets}).`;
     } finally {
       verifyPassword.value = "";
     }
