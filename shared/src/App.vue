@@ -539,6 +539,7 @@ async function verifySavedBackup() {
           `This file decrypts, but ${result.missing} of your current wallets ${result.missing === 1 ? "is" : "are"} not in it. Prepare and save a new backup.`,
         );
       await recordBackup(backupVerified(backupRecord.value));
+      if (e !== epoch) return;
       verifyInput.value = null;
       notice.value = `Backup verified: the file decrypts with that passphrase and contains every wallet in this vault (${result.wallets}).`;
     } finally {
@@ -928,6 +929,8 @@ async function addWallet() {
           () => true,
           () => false,
         );
+        // Locked while that write was pending: leave the locked state untouched.
+        if (e !== epoch) return;
         selected.value = r.wallets[r.wallets.length - 1];
         go("wallet");
         notice.value =
