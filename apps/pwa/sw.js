@@ -6,6 +6,7 @@ import {
 // Browser-managed update requests cannot be disabled by a PWA. Keep the device offline.
 const manifest = self.__WB_MANIFEST;
 const CACHE = "latch-shell-" + __BUILD_ID__;
+const STAGING = "latch-staging-" + __BUILD_ID__;
 async function approved() {
   const record = await transactRecord();
   requireEmpty(record, ["downloading"]);
@@ -34,9 +35,16 @@ self.addEventListener("install", (event) =>
         throw Error(
           "Existing vault data must be wiped before installing new code",
         );
-      const cache = await caches.open(CACHE);
+      // Download into a staging cache, so a failed or interrupted install can never
+      // damage a cache that an active worker is serving from.
+      const installed =
+        keys.includes(CACHE) &&
+        !!(await (await caches.open(CACHE)).match("/__latch-installed__"));
+      const urls = [...new Set(manifest.map((item) => item.url))];
+      await caches.delete(STAGING);
+      const staging = await caches.open(STAGING);
       try {
-        for (const url of [...new Set(manifest.map((item) => item.url))]) {
+        for (const url of urls) {
           const integrity = self.__LATCH_DIGESTS__?.[url];
           if (!integrity) throw Error("Release integrity metadata is missing");
           const response = await fetch(
@@ -50,14 +58,25 @@ self.addEventListener("install", (event) =>
             !(await response.clone().arrayBuffer()).byteLength
           )
             throw Error("Incomplete release download");
-          await cache.put(url, response);
+          await staging.put(url, response);
         }
         if (updating) await approved();
-        await cache.put("/__latch-installed__", new Response("installed"));
+        const cache = await caches.open(CACHE);
+        try {
+          for (const url of urls) {
+            const response = await staging.match(url);
+            if (!response) throw Error("Incomplete release download");
+            await cache.put(url, response);
+          }
+          await cache.put("/__latch-installed__", new Response("installed"));
+        } catch (error) {
+          // Never delete a cache that was already a complete installation.
+          if (!installed) await caches.delete(CACHE);
+          throw error;
+        }
         if (updating) await self.skipWaiting();
-      } catch (error) {
-        await caches.delete(CACHE);
-        throw error;
+      } finally {
+        await caches.delete(STAGING);
       }
     })(),
   ),
@@ -83,6 +102,24 @@ self.addEventListener("activate", (event) =>
     })(),
   ),
 );
+// Shown when the pinned shell is gone (eviction or cleared Cache Storage) but this worker
+// is still registered. Static and script-free: it explains, it never repairs by network.
+function recoveryPage() {
+  return new Response(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QRL Latch – offline files missing</title><style>body{margin:0;background:#0a1720;color:#e6edf1;font:16px/1.5 system-ui,sans-serif}main{max-width:36rem;margin:0 auto;padding:2rem 1.25rem}h1{font-size:1.4rem}h2{font-size:1.05rem;margin-top:1.5rem}code{font-size:.85em;opacity:.7}</style></head><body><main><h1>Latch's offline files are missing</h1><p>The app files this installation saved for offline use are no longer in browser storage, so Latch cannot open. The browser may have evicted them, or its cached data was cleared. Latch does not re-download itself: nothing was fetched from the network.</p><h2>If this installation holds keys</h2><p>Do not clear this site's data unless you have an encrypted backup: clearing also deletes the stored vault. Recover your wallets from the encrypted backup on a fresh installation.</p><h2>If this installation holds no keys</h2><p>Clear this site's data in the browser's settings, or remove the Home Screen app and add it again. Then open Latch while online to install it afresh.</p><p><code>Installed build ${__BUILD_ID__}</code></p></main></body></html>`,
+    {
+      status: 503,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy":
+          "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+      },
+    },
+  );
+}
 self.addEventListener("fetch", (event) =>
   event.respondWith(
     (async () => {
@@ -94,12 +131,11 @@ self.addEventListener("fetch", (event) =>
         event.request.mode === "navigate" ? "index.html" : event.request,
         { ignoreSearch: true, ignoreVary: true },
       );
-      return (
-        response ||
-        new Response("Resource not included in this offline build", {
-          status: 503,
-        })
-      );
+      if (response) return response;
+      if (event.request.mode === "navigate") return recoveryPage();
+      return new Response("Resource not included in this offline build", {
+        status: 503,
+      });
     })(),
   ),
 );

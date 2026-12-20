@@ -31,8 +31,28 @@ test('approved empty update stages files before activation and retains old cache
 test('interrupted download removes only candidate cache and leaves retry state',async()=>{
  const h=harness({old:true,fail:true,state:{phase:'downloading',target:'fixture',values:{}}});await assert.rejects(h.event('install'),/Network failed/);assert.ok(h.stores.has('latch-shell-old'));assert.equal(h.stores.has('latch-shell-fixture'),false);assert.equal(h.state.phase,'downloading');assert.equal(h.skipped,false);
 });
+test('failed reinstall of the same build leaves the live cache intact',async()=>{
+ const h=harness();await h.event('install');const live=h.stores.get('latch-shell-fixture');const before=[...live.keys()];
+ const again=harness({fail:true});again.stores.set('latch-shell-fixture',live);
+ await assert.rejects(again.event('install'),/Network failed/);
+ assert.deepEqual([...again.stores.keys()],['latch-shell-fixture']);assert.deepEqual([...live.keys()],before);assert.ok(live.has('/__latch-installed__'));
+});
+test('downloads are staged and the staging cache never outlives an install',async()=>{
+ const ok=harness();await ok.event('install');assert.deepEqual([...ok.stores.keys()],['latch-shell-fixture']);
+ const bad=harness({fail:true});await assert.rejects(bad.event('install'));assert.equal(bad.stores.size,0);
+});
 test('cache-only fetch denies missing and cross-origin content',async()=>{
  const h=harness();for(const url of ['https://latch.example/api','https://outside.example/']) {const response=await h.event('fetch',{request:{url,method:'GET',mode:'cors'}});assert.ok(response.status===503||response.type==='error');}assert.equal(h.fetched.length,0);
+});
+test('navigation with a missing shell gets a script-free recovery page, never the network',async()=>{
+ const h=harness();const response=await h.event('fetch',{request:{url:'https://latch.example/',method:'GET',mode:'navigate'}});
+ assert.equal(response.status,503);assert.match(response.headers.get('content-type'),/^text\/html/);assert.match(response.headers.get('content-security-policy'),/default-src 'none'/);
+ const body=await response.text();assert.match(body,/offline files are missing/);assert.match(body,/fixture/);assert.doesNotMatch(body,/<script|https?:|src=|href=/i);assert.equal(h.fetched.length,0);
+ const asset=await h.event('fetch',{request:{url:'https://latch.example/app.js',method:'GET',mode:'cors'}});assert.equal(await asset.text(),'Resource not included in this offline build');
+});
+test('navigation with an installed shell still serves the cached app',async()=>{
+ const h=harness();await h.event('install');const response=await h.event('fetch',{request:{url:'https://latch.example/',method:'GET',mode:'navigate'}});
+ assert.equal(response.status,200);assert.equal(await response.text(),'file bytes');
 });
 test('cache inspection requires all assets plus install marker',async()=>{
  const h=harness();await h.event('install');let result;

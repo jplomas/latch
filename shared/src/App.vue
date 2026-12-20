@@ -1,7 +1,7 @@
 <script setup>
 import { installedContext, canInitializeVault } from "./lib/install-context.js";
 import { reloadUpdatedShell } from "./lib/update-shell.js";
-import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, nextTick } from "vue";
 import {
   LockKeyhole,
   ArrowLeft,
@@ -18,6 +18,12 @@ import {
   KeyRound,
 } from "lucide-vue-next";
 import { validateBackup } from "./lib/vault-backup.js";
+import {
+  BACKUP_KEY,
+  backupStamp,
+  parseBackupStamp,
+  formatBackupDate,
+} from "./lib/backup-reminder.js";
 import { saveBackupFile, saveWalletFile, saveKeystoreFile } from "./lib/backup-file.js";
 import VaultLatch from "./components/VaultLatch.vue";
 import QrReader from "./components/QrReader.vue";
@@ -193,6 +199,9 @@ const online = ref(nativeBuild ? true : navigator.onLine),
   acknowledged = ref(false),
   deleteConfirm = ref(""),
   device = ref(null);
+const lastBackup = ref(null),
+  backupSection = ref(null),
+  backupOpen = ref(false);
 const walletMode = ref("create");
 const customChainId = ref("");
 const form = ref({
@@ -455,6 +464,9 @@ async function saveWholeBackup() {
     beginSystemPrompt();
     try {
       await saveBackupFile(backup);
+      const stamp = backupStamp();
+      await writeSetting(BACKUP_KEY, stamp);
+      lastBackup.value = parseBackupStamp(stamp);
       if (e === epoch)
         notice.value =
           "Backup file handed to your device. Check the saved copy before relying on it.";
@@ -806,6 +818,12 @@ async function disableDevice() {
     notice.value = "Device unlock removed.";
   });
 }
+async function openVaultBackup() {
+  go("settings");
+  backupOpen.value = true;
+  await nextTick();
+  backupSection.value?.scrollIntoView({ block: "start" });
+}
 function addWalletScreen(mode) {
   walletMode.value = mode;
   form.value.secret = "";
@@ -826,6 +844,9 @@ async function addWallet() {
         { ...form.value, chainId: normalizeChainId(form.value.chainId) },
       );
       if (await apply(r, e)) {
+        // The new wallet is in no earlier backup: forget the recorded date.
+        lastBackup.value = null;
+        await removeSetting(BACKUP_KEY);
         selected.value = r.wallets[r.wallets.length - 1];
         go("wallet");
         notice.value =
@@ -1069,6 +1090,11 @@ onMounted(async () => {
     storageBroken.value = true;
     error.value =
       "Stored vault could not be read. Do not clear app data unless you have a backup.";
+  }
+  try {
+    lastBackup.value = parseBackupStamp(await readSetting(BACKUP_KEY));
+  } catch {
+    lastBackup.value = null;
   }
   try {
     device.value = JSON.parse(
@@ -1600,7 +1626,10 @@ onBeforeUnmount(() => {
             type="button"
             class="icon-button"
             aria-label="Device and security settings"
-            @click="go('settings')"
+            @click="
+              backupOpen = false;
+              go('settings');
+            "
           >
             <Settings2 :size="16" />
           </button>
@@ -1638,6 +1667,28 @@ onBeforeUnmount(() => {
               </div>
             </button>
           </div>
+          <button
+            v-if="wallets.length"
+            type="button"
+            class="backup-reminder"
+            :class="{ due: !lastBackup }"
+            @click="openVaultBackup"
+          >
+            <ShieldAlert v-if="!lastBackup" :size="16" /><ShieldCheck
+              v-else
+              :size="16"
+            />
+            <span v-if="lastBackup"
+              >Vault last backed up {{ formatBackupDate(lastBackup) }}</span
+            >
+            <span v-else
+              >Vault not backed up since your last wallet was added</span
+            >
+            <strong
+              >{{ lastBackup ? "Back up again" : "Back up all wallets"
+              }}<ChevronRight :size="16"
+            /></strong>
+          </button>
           <div class="button-row">
             <button
               type="button"
@@ -2221,7 +2272,11 @@ onBeforeUnmount(() => {
               </button>
             </form>
           </details>
-          <details class="collapse collapse-arrow setting-section">
+          <details
+            ref="backupSection"
+            class="collapse collapse-arrow setting-section"
+            :open="backupOpen"
+          >
             <summary class="collapse-title">
               Back up all wallets
               <span class="badge badge-neutral">{{ wallets.length }}</span>
@@ -2233,6 +2288,13 @@ onBeforeUnmount(() => {
               <p>
                 One encrypted backup includes every wallet and its network
                 labels. Restore it into a fresh Latch installation.
+              </p>
+              <p class="field-help">
+                {{
+                  lastBackup
+                    ? `Backup file last saved ${formatBackupDate(lastBackup)}.`
+                    : "No backup file saved since the last wallet was added."
+                }}
               </p>
               <label class="field"
                 >Vault passphrase<input

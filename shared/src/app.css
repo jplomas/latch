@@ -869,6 +869,44 @@ summary {
 .wallet-list + .button-row {
   margin-top: 24px;
 }
+.backup-reminder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border: 1px solid #b5cfdf33;
+  border-radius: 10px;
+  background: #14304455;
+  color: #c6dae7;
+  font-size: 15px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+.backup-reminder.due {
+  background: #48310e35;
+  border-color: #ffa7293d;
+  color: #e8cba0;
+}
+.backup-reminder > span {
+  flex: 1 1 14ch;
+}
+.backup-reminder > strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.backup-reminder > svg {
+  flex: none;
+}
+.backup-reminder + .button-row {
+  margin-top: 24px;
+}
 .address-display {
   display: grid;
   grid-template-columns: 1ch minmax(0, 1fr);

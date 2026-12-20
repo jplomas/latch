@@ -11,6 +11,7 @@ The header shield opens the installation/storage screen. Green means the install
 - Device unlock: setup progress, Enabled/Not enabled status, a test action, and removal.
 - Vault passphrase: verify the current vault passphrase and enter a new one twice. This rotates the app encryption key and invalidates device unlock. Wallet passwords are unchanged. Existing backups retain their original vault passphrase.
 - Whole-vault backup: verify the vault passphrase before preparing an encrypted export. Save a JSON file, or transfer by animated QR. Native file export uses the system share sheet; keep the phone offline and save locally. Verify that the destination actually saved the file. Only encrypted data goes into temporary app cache; the OS may remove it later.
+- Backup reminder: with at least one wallet, the wallet list shows when a whole-vault backup file was last saved on this installation and links to this setting. The date is cleared whenever a wallet is created or imported, because earlier backups do not contain it. It records only that a file was handed to the device, not that the copy was kept or tested, and a QR transfer does not set it.
 - Auto-lock: 30 seconds, 1 minute, 2 minutes (default), or 5 minutes. Background/reconnection locks still apply. The selection stays on this device.
 
 ## Restore
