@@ -19,7 +19,7 @@ Tests and mocks are supporting evidence, not proof of the listed invariants. Rev
 
 ## Reproduce and preserve evidence
 
-From a clean checkout with Node 22:
+From a clean checkout with Node 22.12 or newer:
 
 ```sh
 npm ci

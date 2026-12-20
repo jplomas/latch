@@ -4,7 +4,7 @@ The supported deployment is the root of a dedicated HTTPS origin, **https://latc
 
 ## Connect the repository
 
-1. Import the repository into Netlify and select the intended release branch. The root `netlify.toml` sets Node 22, runs `npm ci && npm test && npm run build:pwa`, and publishes `apps/pwa/dist`.
+1. Import the repository into Netlify and select the intended release branch. The root `netlify.toml` sets Node 22 (the signing library needs 22.12 or newer; Netlify resolves `22` to the latest 22.x), runs `npm ci && npm test && npm run build:pwa`, and publishes `apps/pwa/dist`.
 2. Configure `latch.theqrl.org` as the custom domain, set the DNS records Netlify supplies, and wait for its TLS certificate. Repository configuration cannot establish DNS ownership or issue the certificate itself.
 3. Leave snippet injection, analytics/RUM scripts and asset transformations disabled. Do not add authentication/interstitial redirects to the production app or its resources. Build output must be served unchanged.
 4. Restrict deployment/account access and protect the release branch. A compromised publisher can serve malicious code; offline asset digests do not authenticate the publisher.

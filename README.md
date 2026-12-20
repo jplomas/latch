@@ -19,7 +19,7 @@ Latch has no RPC endpoint or broadcast client. Mainnet/Testnet presets are disab
 
 ## Build and deploy
 
-Use Node 22 and run from the repository root:
+Use Node 22.12 or newer and run from the repository root:
 
 ```sh
 npm ci

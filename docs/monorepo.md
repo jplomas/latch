@@ -14,7 +14,7 @@ build/native/       Generated native web bundle; never deploy this as a PWA
 tests/              Shared protocol, vault, lifecycle and installation tests
 ```
 
-Run commands from the repository root with Node 22 or newer:
+Run commands from the repository root with Node 22.12 or newer:
 
 ```
 npm ci
