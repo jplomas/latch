@@ -387,6 +387,7 @@ test("a saved backup verifies only while it holds every wallet, and a stored vau
         backup: { ...backup, type: "qrl-encrypted-wallet" },
         password: vaultPass,
       }),
+      /whole-vault backup/,
     );
     const second = await c.call("generate", {
       label: "Two",

@@ -497,10 +497,15 @@ async function saveWholeBackup() {
     beginSystemPrompt();
     try {
       await saveBackupFile(backup);
-      await recordBackup(backupSaved());
+      // The file is already saved: a failed reminder write must not read as a failed save.
+      const recorded = await recordBackup(backupSaved()).then(
+        () => true,
+        () => false,
+      );
       if (e === epoch)
-        notice.value =
-          "Backup file handed to your device. Verify the saved file before relying on it.";
+        notice.value = recorded
+          ? "Backup file handed to your device. Verify the saved file before relying on it."
+          : "Backup file handed to your device, but the backup reminder could not be updated. Verify the saved file before relying on it.";
     } finally {
       endSystemPrompt();
     }
@@ -917,14 +922,21 @@ async function addWallet() {
         { ...form.value, chainId: normalizeChainId(form.value.chainId) },
       );
       if (await apply(r, e)) {
-        // The new wallet is in no earlier backup.
-        await recordBackup(backupReset("wallet"));
+        // The new wallet is in no earlier backup. It is already stored, so a failed
+        // reminder write must not interrupt the rest of this success path.
+        const recorded = await recordBackup(backupReset("wallet")).then(
+          () => true,
+          () => false,
+        );
         selected.value = r.wallets[r.wallets.length - 1];
         go("wallet");
         notice.value =
-          walletMode.value === "create"
+          (walletMode.value === "create"
             ? "Wallet created and encrypted. Last step: back up the vault before receiving funds."
-            : "Wallet imported and encrypted. Last step: back up the vault before using it.";
+            : "Wallet imported and encrypted. Last step: back up the vault before using it.") +
+          (recorded
+            ? ""
+            : " The backup reminder could not be updated, so it may still show an earlier backup after reopening.");
         form.value = {
           label: "",
           secret: "",

@@ -8,7 +8,9 @@ function harness({old=false,state=null,fail=false}={}) {
   const handlers={}, stores=new Map(), fetched=[];let record=state, skipped=false;
   const cacheFor = name => {
     if(!stores.has(name)) stores.set(name,new Map());const entries=stores.get(name);
-    return {match:async k=>entries.get(String(k))?.clone(),put:async(k,v)=>entries.set(String(k),v)};
+    // Request-like objects resolve to the manifest-relative key used at install.
+    const key=k=>typeof k==='string'?k:new URL(k.url).pathname.slice(1);
+    return {match:async k=>entries.get(key(k))?.clone(),put:async(k,v)=>entries.set(key(k),v)};
   };
   if(old) stores.set('latch-shell-old',new Map([['/__latch-installed__',new Response('installed')]]));
   const self={__WB_MANIFEST:[{url:'index.html'},{url:'icon.png'},{url:'icon.png'}],__LATCH_DIGESTS__:{'index.html':'sha256-test','icon.png':'sha256-test'},location:{origin:'https://latch.example'},clients:{claim:async()=>{},get:async()=>({url:'https://latch.example/'}),matchAll:async()=>[{}]},skipWaiting:async()=>{skipped=true;},addEventListener:(n,f)=>(handlers[n]??=[]).push(f)};
@@ -69,6 +71,11 @@ test('the rescue file is not served while the app shell is installed',async()=>{
 test('navigation with an installed shell still serves the cached app',async()=>{
  const h=harness();await h.event('install');const response=await h.event('fetch',{request:{url:'https://latch.example/',method:'GET',mode:'navigate'}});
  assert.equal(response.status,200);assert.equal(await response.text(),'file bytes');
+});
+test('an installed asset is served from cache to non-navigation requests',async()=>{
+ const h=harness();await h.event('install');const fetches=h.fetched.length;
+ const response=await h.event('fetch',{request:{url:'https://latch.example/icon.png',method:'GET',mode:'cors'}});
+ assert.equal(response.status,200);assert.equal(await response.text(),'file bytes');assert.equal(h.fetched.length,fetches);
 });
 test('cache inspection requires all assets plus install marker',async()=>{
  const h=harness();await h.event('install');let result;
